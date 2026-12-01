@@ -20,11 +20,17 @@ A **Central FAQ RAG** centraliza esse conhecimento e torna a consulta mais ágil
 
 ## Demonstração
 
-![Consulta com resposta RAG e fontes](imagens/demo-consulta.gif)
-
 *Pergunta em linguagem natural respondida pelo assistente, com as fontes utilizadas.*
 
 **Vídeo completo (1 min):** [assistir a demonstração](imagens/demo.mp4). Mostra o login, a publicação de um FAQ em PDF, as estatísticas por área e categoria, a busca semântica e a resposta RAG.
+
+
+
+https://github.com/user-attachments/assets/241eef10-2b1f-4087-975f-be914a22be21
+
+
+
+
 
 ## Objetivo
 
