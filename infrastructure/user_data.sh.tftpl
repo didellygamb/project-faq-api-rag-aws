@@ -1,0 +1,89 @@
+#!/bin/bash
+set -euo pipefail
+
+# O script é executado uma vez no primeiro boot da EC2. Nenhum segredo é
+# gravado no ZIP: a role da instância lê o segredo no Secrets Manager.
+dnf update -y
+# Amazon Linux 2023 ja inclui curl-minimal. Instalar o pacote curl completo
+# causa conflito de dependencias e interrompe todo o bootstrap.
+dnf install -y docker unzip amazon-cloudwatch-agent
+systemctl enable --now docker
+
+# Docker Compose v2 é instalado como plugin do Docker.
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL "https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-x86_64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+install -d -m 0750 /opt/central-faq
+aws s3 cp "s3://${release_bucket}/${release_key}" /opt/central-faq/release.zip --region "${aws_region}"
+unzip -q -o /opt/central-faq/release.zip -d /opt/central-faq/source
+rm -f /opt/central-faq/release.zip
+
+# O arquivo é legível apenas pelo root. O conteúdo vem do Secrets Manager e
+# inclui a URL privada do RDS, JWT e o nome do bucket de documentos.
+umask 077
+aws secretsmanager get-secret-value \
+  --secret-id "${secret_arn}" \
+  --query SecretString --output text \
+  --region "${aws_region}" > /tmp/central-faq-secret.json
+aws secretsmanager get-secret-value \
+  --secret-id "${rds_secret_arn}" \
+  --query SecretString --output text \
+  --region "${aws_region}" > /tmp/central-faq-rds-secret.json
+python3 - <<'PY'
+import json
+from pathlib import Path
+from urllib.parse import quote
+
+values = json.loads(Path("/tmp/central-faq-secret.json").read_text())
+rds = json.loads(Path("/tmp/central-faq-rds-secret.json").read_text())
+values["DATABASE_URL"] = (
+    f"postgresql+psycopg://{quote(rds['username'], safe='')}:"
+    f"{quote(rds['password'], safe='')}@{values.pop('DATABASE_HOST')}:5432/"
+    f"{values.pop('DATABASE_NAME')}"
+)
+Path("/opt/central-faq/app.env").write_text(
+    "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
+)
+PY
+chmod 600 /opt/central-faq/app.env
+rm -f /tmp/central-faq-secret.json
+rm -f /tmp/central-faq-rds-secret.json
+
+# Aguarda o RDS antes de iniciar a API. Ela também tem restart automático caso
+# Chroma/Ollama ainda estejam subindo ou algum serviço seja reiniciado.
+for attempt in $(seq 1 60); do
+  if timeout 3 bash -c "</dev/tcp/${rds_host}/5432"; then
+    break
+  fi
+  sleep 10
+done
+
+cd /opt/central-faq/source
+APP_ENV_FILE=/opt/central-faq/app.env docker compose -f docker-compose.aws.yml up -d --build
+
+# Baixa os modelos locais apenas se ainda não existirem no volume do Ollama.
+for attempt in $(seq 1 30); do
+  if APP_ENV_FILE=/opt/central-faq/app.env docker compose -f docker-compose.aws.yml exec -T ollama ollama pull nomic-embed-text && \
+     APP_ENV_FILE=/opt/central-faq/app.env docker compose -f docker-compose.aws.yml exec -T ollama ollama pull llama3.2:3b; then
+    break
+  fi
+  sleep 10
+done
+
+# Métricas adicionais da EC2 (memória e disco) para o painel CloudWatch.
+cat >/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'EOF'
+{
+  "metrics": {
+    "namespace": "CentralFAQ/EC2",
+    "metrics_collected": {
+      "mem": {"measurement": ["mem_used_percent"]},
+      "disk": {"measurement": ["used_percent"], "resources": ["/"]}
+    }
+  }
+}
+EOF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json

@@ -1,0 +1,52 @@
+# Composição exclusiva da EC2: PostgreSQL é RDS e PDFs são armazenados no S3.
+# As portas da API, ChromaDB e Ollama não são publicadas no host.
+services:
+  chroma:
+    image: chromadb/chroma:latest
+    restart: unless-stopped
+    environment:
+      IS_PERSISTENT: "TRUE"
+    volumes:
+      - chroma_data:/chroma/chroma
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+
+  api:
+    build: .
+    restart: unless-stopped
+    command: uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --no-access-log
+    env_file:
+      # Na EC2, APP_ENV_FILE aponta para /opt/central-faq/app.env; o fallback
+      # facilita validar a composição local sem criar um arquivo de produção.
+      - ${APP_ENV_FILE:-.env}
+    environment:
+      LLM_PROVIDER: bedrock
+      BEDROCK_MODEL_ID: us.amazon.nova-micro-v1:0
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: us-east-2
+        awslogs-group: /central-faq-rag/production/api
+        tag: "api/{{.ID}}"
+    depends_on:
+      - chroma
+      - ollama
+
+  streamlit:
+    build: .
+    restart: unless-stopped
+    command: streamlit run frontend/app.py --server.address 0.0.0.0 --server.port 8501
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+
+volumes:
+  chroma_data:
+  ollama_models:

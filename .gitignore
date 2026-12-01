@@ -22,4 +22,3 @@ infrastructure/*.tfstate.*
 tfplan
 *.tfplan
 .terraform.tfstate.lock.info
-

@@ -1,0 +1,14 @@
+# Evita enviar credenciais e artefatos locais no contexto de build Docker.
+.env
+.env.*
+!.env.example
+.aws/
+.git/
+infrastructure/
+data/
+**/__pycache__/
+*.pyc
+*.pem
+*.key
+*.p12
+*.pfx

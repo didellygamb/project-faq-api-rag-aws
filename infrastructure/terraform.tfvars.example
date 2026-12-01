@@ -1,0 +1,14 @@
+# Copie este arquivo para terraform.tfvars. Ele não deve ser enviado ao Git.
+aws_region  = "us-east-2"
+environment = "production"
+
+# Descubra seu IP no PowerShell com:
+# (Invoke-RestMethod -Uri "https://checkip.amazonaws.com").Trim()
+# Acrescente /32. Não use 0.0.0.0/0.
+allowed_cidr_blocks = ["203.0.113.10/32"]
+
+# Ajuste com base no tamanho do modelo Ollama e no volume de consultas.
+instance_type     = "t3.small"
+db_instance_class = "db.t4g.medium"
+rds_multi_az      = false
+enable_waf         = false

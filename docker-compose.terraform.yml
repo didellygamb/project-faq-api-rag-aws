@@ -1,0 +1,16 @@
+# Alternativa ao docker run manual: abre um shell no container Terraform.
+# As credenciais são configuradas dentro do próprio container com aws configure.
+services:
+  terraform:
+    build:
+      context: ./infrastructure
+      dockerfile: Dockerfile
+    working_dir: /workspace
+    entrypoint: ["/bin/sh"]
+    stdin_open: true
+    tty: true
+    environment:
+      TF_VAR_application_source_dir: /application
+    volumes:
+      - ./infrastructure:/workspace
+      - ./:/application:ro
