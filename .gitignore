@@ -1,0 +1,25 @@
+# Arquivos gerados pela execução local ou pelo Terraform.
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.aws/
+data/
+infrastructure/.terraform/
+infrastructure/.build/
+infrastructure/*.tfstate
+infrastructure/*.tfstate.*
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+tfplan
+*.tfplan
+.terraform.tfstate.lock.info
+
